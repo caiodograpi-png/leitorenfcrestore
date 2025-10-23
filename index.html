@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Leitor NFC - Check-in Clínica Restore</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; background: #f3f3f3; color: #333; padding-top: 40px; }
+    button { background: #106041; color: white; font-size: 18px; border: none; border-radius: 10px; padding: 14px 28px; cursor: pointer; }
+    #resultado { margin-top: 24px; font-size: 16px; max-width: 480px; margin-left:auto; margin-right:auto; }
+  </style>
+</head>
+<body>
+  <h1>🩺 Leitor NFC - Check-in</h1>
+  <p>Use este leitor no celular da recepção. Clique em iniciar e aproxime o cartão.</p>
+  <button id="btn">📡 Iniciar Leitura NFC</button>
+  <div id="resultado"></div>
+
+  <script>
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxzdEHPxDg8JIKiyTxDkaeB_dGzWjQo492eWZqltUFzeqLQ2LJ8HOk8FFA2IX5zJLySOA/exec"; // <<< substitua aqui
+    const ADD_TOKEN = false; // se quiser enviar token, mude para true e edite TOKEN_VALUE
+    const TOKEN_VALUE = "restore2025"; // token do leitor (se usar)
+
+    document.getElementById('btn').addEventListener('click', async () => {
+      const resultado = document.getElementById('resultado');
+      resultado.innerHTML = 'Aproxime o cartão...';
+
+      if (!('NDEFReader' in window)) {
+        resultado.innerHTML = '❌ Este dispositivo não suporta Web NFC (use Chrome Android).';
+        return;
+      }
+
+      try {
+        const ndef = new NDEFReader();
+        await ndef.scan(); // dispara o prompt de permissão NFC
+        resultado.innerHTML = '📲 Escaneando... aproxime o cartão';
+        ndef.onreading = async (event) => {
+          let url = null;
+          // tenta extrair URL dos records NDEF
+          for (const record of event.message.records) {
+            try {
+              if (record.recordType === 'url' || record.recordType === 'uri') {
+                const decoder = new TextDecoder();
+                url = decoder.decode(record.data);
+                break;
+              }
+              if (record.recordType === 'text') {
+                const decoder = new TextDecoder(record.encoding || 'utf-8');
+                const text = decoder.decode(record.data);
+                if (text.startsWith('http')) { url = text; break; }
+              }
+            } catch(e) { console.warn('erro decode record', e); }
+          }
+
+          if (!url) {
+            resultado.innerHTML = '⚠️ Nenhum link NDEF encontrado no cartão.';
+            return;
+          }
+
+          // adiciona modo=checkin (preserva query existente)
+          const checkinUrl = url.includes('?') ? `${url}&modo=checkin` : `${url}?modo=checkin`;
+          const finalUrl = ADD_TOKEN ? `${checkinUrl}&token=${encodeURIComponent(TOKEN_VALUE)}` : checkinUrl;
+
+          resultado.innerHTML = '🔄 Registrando check-in...';
+          try {
+            const resp = await fetch(finalUrl, { method: 'GET', credentials: 'include' });
+            const text = await resp.text();
+            resultado.innerHTML = text;
+          } catch (err) {
+            resultado.innerHTML = '❌ Erro ao registrar: ' + err;
+          }
+        };
+      } catch (err) {
+        resultado.innerHTML = 'Erro ao iniciar leitura: ' + err;
+      }
+    });
+  </script>
+</body>
+</html>
